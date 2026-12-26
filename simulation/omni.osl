@@ -1,0 +1,30 @@
+// Blender camera space uses +Y up, +Z forward in Cycles camera shaders.
+shader omni(output point position=0.0, output vector direction=0.0, output color throughput=1.0)
+{
+    point raster=camera_shader_raster_position();
+    float x0=(raster.x*WIDTH-0.5-CX)/FX;
+    float y0=((1-raster.y)*HEIGHT-0.5-CY)/FY;
+    float x=x0, y=y0;
+    float a=K1,b=K2,c=K3,d=K4,tan1=P1,tan2=P2,xi=XI;
+    for (int i=0;i<15;i++){
+        float r=x*x+y*y;
+        float g=1+r*(a+r*(b+r*(c+r*d)));
+        float dg=2*(a+r*(2*b+r*(3*c+4*d*r)));
+        float dx=x*g+2*tan1*x*y+tan2*(r+2*x*x)-x0;
+        float dy=y*g+2*tan2*x*y+tan1*(r+2*y*y)-y0;
+        float j11=g+dg*x*x+2*tan1*y+6*tan2*x;
+        float j22=g+dg*y*y+2*tan2*x+6*tan1*y;
+        float j12=dg*x*y+2*tan1*x+2*tan2*y;
+        float det=j11*j22-j12*j12;
+        if(j11<=0 || det<=1e-12){throughput=0;return;}
+        if(dx*dx+dy*dy<1e-13)break;
+        x-=(j22*dx-j12*dy)/det;
+        y-=(j11*dy-j12*dx)/det;
+        if(i==14){throughput=0;return;}
+    }
+    float r2=x*x+y*y;
+    float disc=1+(1-xi*xi)*r2;
+    if(disc<=0){throughput=0;return;}
+    float f=(xi+sqrt(disc))/(1+r2);
+    direction=vector(x*f,-y*f,f-xi);
+}

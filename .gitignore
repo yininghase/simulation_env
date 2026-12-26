@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.ruff_cache/
+.venv/
+outputs/
+.sim_assets/
+tmp/

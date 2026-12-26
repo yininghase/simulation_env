@@ -1,0 +1,20 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>32 与 64 次采样对照</title>
+<style>
+body{background:#101721;color:#eff6ff;font:16px system-ui;margin:2% auto;width:94%}header{display:flex;flex-wrap:wrap;gap:12px;align-items:center}select,button{background:#213347;color:white;padding:9px;border:1px solid #58748b;border-radius:6px}input{width:100%;accent-color:#5dd8ca}main{overflow:auto}section{position:relative;width:min(100%,1920px);aspect-ratio:8/5;margin:auto}img{width:100%;position:absolute;inset:0}#bar{position:absolute;top:0;bottom:0;border-left:2px solid #5dd8ca}p{color:#aac3dc}
+</style><header><b>左侧 32 次　右侧 64 次</b><select id="room"></select><select id="kind"><option value="raw">无损 PNG</option><option value="robot">相机处理 JPG</option></select><button id="zoom">原始尺寸 / 适应窗口</button></header>
+<p>拖动滑块比较同一位置的细节。两侧均启用自适应采样和去噪。</p>
+<input type="range" min="0" max="100" value="50" id="split" aria-label="分割位置">
+<main><section id="frame"><img id="right" alt="64"><img id="left" alt="32"><div id="bar"></div></section></main>
+<script>
+const el=id=>document.getElementById(id);
+for(const name of SCENE_LIST)el('room').add(new Option(name,name));
+function loadPair(){
+ const name=el('room').value, path=el('kind').value==='raw'?'raw/'+name+'/000000/rgb.png':'robot/'+name+'/images/000000.jpg';
+ el('left').src='32/'+path;el('right').src='64/'+path;
+}
+el('room').onchange=el('kind').onchange=loadPair;
+el('zoom').onclick=()=>{let s=el('frame').style;s.width=s.width?'':'1920px'};
+function move(){const x=el('split').value;el('left').style.clipPath='inset(0 '+(100-x)+'% 0 0)';el('bar').style.left=x+'%'}
+el('split').oninput=move;move();loadPair();
+</script></html>
