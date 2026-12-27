@@ -3,7 +3,7 @@
 import bpy
 from mathutils import Vector
 
-from simulation.paths import ROOMS, room_configs
+from simulation.paths import INTERNAL, room_configs
 
 PROFILES = room_configs("fixed_lights")
 
@@ -100,6 +100,8 @@ def frame_window(room):
 
 def setup(scene, name, mode):
     room = PROFILES[name]
+    if "scan_fill" in room and not room.get("window"):
+        mode = "indoor"
     if room["aperture"]:
         frame_window(room)
     if mode != "indoor":
@@ -107,15 +109,24 @@ def setup(scene, name, mode):
         world.use_nodes = True
         nodes = world.node_tree.nodes
         env = nodes.new("ShaderNodeTexEnvironment")
-        file = ROOMS / "city.exr"
+        file = INTERNAL / "city.exr"
         env.image = bpy.data.images.load(str(file))
         background = nodes.get("Background")
-        background.inputs["Strength"].default_value = 2.3
+        background.inputs["Strength"].default_value = (
+            0.35 if "scan_fill" in room else 2.3
+        )
         world.node_tree.links.new(env.outputs["Color"], background.inputs["Color"])
         fixture(
-            scene, "sun", (0, 0, 8), room["sun_direction"], 4.8, 0, 0, (1, 0.88, 0.71)
+            scene,
+            "sun",
+            (0, 0, 8),
+            room["sun_direction"],
+            0.65 if "scan_fill" in room else 4.8,
+            0,
+            0,
+            (1, 0.88, 0.71),
         )
-        if mode != "sky":
+        if mode != "sky" and room.get("window"):
             loc, target, w, width, height = room["window"]
             fixture(
                 scene,

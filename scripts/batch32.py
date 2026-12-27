@@ -21,9 +21,11 @@ from PIL import Image
 from scripts.generate import CAM, ROOT, SCENES, camera_data, frame, scene_data
 from scripts.intrinsics import DEST, intrinsic
 from simulation.isp import process
-from simulation.paths import CALIBRATION
+from simulation.paths import CALIBRATION, ROOMS, INTERNAL, PILOT, REPLICA_BATCH
 
-WORK = ROOT / "tmp/robot32"
+WORK = ROOT / "tmp/robot32" if ROOMS == INTERNAL else PILOT / "work"
+if REPLICA_BATCH:
+    WORK = ROOT / "tmp/replica32"
 BLENDER = "/root/miniconda3/envs/nn-visual-geometry/bin/python3.11"
 ISP = json.loads((CALIBRATION / "isp_reference.json").read_text())
 COUNT = 1000
@@ -107,12 +109,15 @@ class Worker:
 def prepare(audit, name, idx, trial):
     for k in range(10):
         seed = 20261226 + trial * 100 + k
+        # Vary the anchor and camera on difficult scans, preserving the requested
+        # number of robots. Keep the output key independent of the sampling index.
+        sample_idx = idx + 3 * (trial * 10 + k) * 37 if REPLICA_BATCH else idx
         try:
             _, mask, row = frame(
                 name,
-                idx,
+                sample_idx,
                 seed,
-                *scene_data(name),
+                *scene_data(name, geometry_only=ROOMS != INTERNAL),
                 *camera_data(),
                 all_models=True,
                 ids_only=True,
@@ -121,6 +126,8 @@ def prepare(audit, name, idx, trial):
         except RuntimeError:
             event("resample", name, idx, k)
             continue
+        if REPLICA_BATCH:
+            row.update(id=f"{idx:06}", sample_idx=sample_idx)
         row.update(
             light_seed=seed * 10000 + list(SCENES).index(name) * 1000 + idx,
             all_models=True,
@@ -207,7 +214,8 @@ def export(row, ref, raw):
                 ext == "png" and not np.array_equal(check, ids)
             ):
                 raise ValueError(path)
-        local(WORK / "verified" / path, data)
+        if not REPLICA_BATCH:
+            local(WORK / "verified" / path, data)
         pair.append((DEST / path, data))
     for path, data in pair:
         put(path, data)
@@ -348,11 +356,34 @@ def run_scene(name, done):
         manifest(name)
 
 
+def initialize_replica():
+    accepted = json.loads((ROOMS / "accepted.json").read_text())
+    if len(SCENES) != 18 or list(SCENES) != accepted["names"]:
+        raise ValueError("Replica library differs from acceptance report")
+    (DEST / "metadata").mkdir(parents=True, exist_ok=True)
+    for name in SCENES:
+        if not name.startswith("replica_") or name not in accepted["results"]:
+            raise ValueError(name)
+        for sub in ("images", "masks", "calibration"):
+            (DEST / name / sub).mkdir(parents=True, exist_ok=True)
+        path = DEST / name / "calibration/intrinsic.json"
+        spec = intrinsic(name, CAM)
+        if not path.exists():
+            put(path, json.dumps(spec, indent=2).encode())
+        elif json.loads(path.read_text()) != spec:
+            raise ValueError(f"Calibration mismatch: {name}")
+
+
 def main():
+    if ROOMS != INTERNAL and not REPLICA_BATCH:
+        raise ValueError("Use scripts.replica_pilot for preview libraries")
     WORK.mkdir(parents=True, exist_ok=True)
     with (WORK / "job.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         done = {n: len(list((WORK / "records" / n).glob("*.json"))) for n in SCENES}
+        if REPLICA_BATCH:
+            progress(done, None, "initializing")
+            initialize_replica()
         for name in SCENES:
             try:
                 run_scene(name, done)

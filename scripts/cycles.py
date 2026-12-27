@@ -13,10 +13,10 @@ from mathutils import Matrix, Vector
 
 from simulation import lighting
 from simulation.assets import Asset
-from simulation.paths import ROOMS
+from simulation.paths import INTERNAL
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = json.loads((ROOMS / "lighting.json").read_text())
+PROFILES = json.loads((INTERNAL / "lighting.json").read_text())
 OFFSETS = {"room_714": 0, "floor25_160430": 3, "floor25_160834": 1, "shanghai_2105": 4}
 
 
@@ -145,6 +145,13 @@ def add(scene, asset, pose, label, mode, cache=None, slot=0):
             materials[key] = material(color, tex, label)
             if kind:
                 lighting.window_material(materials[key], kind, room)
+            elif room and tex and "scan_fill" in room:
+                tree = materials[key].node_tree
+                texture = next(n for n in tree.nodes if n.type == "TEX_IMAGE")
+                bs = tree.nodes["Principled BSDF"]
+                tree.links.new(texture.outputs["Color"], bs.inputs["Emission Color"])
+                bs.inputs["Emission Strength"].default_value = room["scan_fill"]
+                bs.inputs["Specular IOR Level"].default_value = 0.12
             elif room and tex and mode in ("fixed", "indoor", "sky", "day"):
                 tree = materials[key].node_tree
                 texture = next(n for n in tree.nodes if n.type == "TEX_IMAGE")
@@ -273,7 +280,9 @@ def render(row, args, path):
         else:
             center = np.mean([np.array(r["T_W_base"])[:2, 3] for r in row["robots"]], 0)
             x, y = center
-            profile = PROFILES[(int(row["id"]) + OFFSETS[row["scene"]]) % len(PROFILES)]
+            profile = PROFILES[
+                (int(row["id"]) + OFFSETS.get(row["scene"], 0)) % len(PROFILES)
+            ]
             for dx, dy, z, power, size, color in (
                 profile["lights"] if args.lighting != "world" else []
             ):

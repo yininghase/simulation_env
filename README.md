@@ -151,3 +151,11 @@ python3 -m scripts.light_report
 - CPU 生成下一帧位姿、执行地面与碰撞检查，并生成独立的 Open3D 真值。每个渲染进程复用房间、材质、机器人拓扑和焊接索引，按姿态更新顶点与变换。同型号机器人按同帧出现顺序使用不同网格，避免关节和标签相互覆盖。
 - 每帧使用独立临时目录，优先使用 /dev/shm，空间不足时使用本地工作目录。后处理线程直接读取 32 位 EXR 实例通道，跳过中间 ids.npy。无损 RGB 沿用 AgX 和 OIDN。工作线程在后台完成 ISP、编码、OSS 写入和逐文件回读，成功后才写入断点。
 - 在本批次单独测速时，使用 yolo 环境执行 `python -m scripts.bench32`。该脚本依赖 floor25_160430 已完成的 000001、000002、000010、000011 四组本地记录及原图。测速期间避免其他任务占用同一 GPU。输出位于 `tmp/robot32/speed/results.json`，时间仅计渲染请求至中间文件就绪，排除初始预热、真值提取与最终写盘。双进程每张耗时按总时长除以帧数计算。
+
+### Replica 正式批次
+
+使用 `bash scripts/launch_replica32.sh` 启动或续跑已发布的 18 个 Replica 场景，每场景 1000 帧。脚本显式启用 `SIM_REPLICA_BATCH=1` 并选择 `replica_glb`，默认使用 2 个 GPU 工作进程。只有设置该开关后才允许在 Replica 库上运行生产入口。原库的 `scripts/launch32.sh` 和试渲染目录保持独立。
+
+结果写入 `/mnt/data/yuheng/sample_dataset/synthetic_data/robot/replica_<场景名>/` 的 `images/`、`masks/` 和 `calibration/intrinsic.json`。帧记录汇总到同一 robot 根目录的 `metadata/replica_<场景名>.jsonl`。每帧通过落地、碰撞、标签对齐检查和共享目录回读后才保存断点。重试时保持机器人数量，实际采样编号记录为 `sample_idx`。
+
+查看 `tmp/replica32/progress.json` 和 `tmp/replica32/job.log` 跟踪状态。保留 `tmp/replica32/records/` 以便续跑。后台可用 `tmux new-session -d -s replica32 'bash scripts/launch_replica32.sh'`，任务已在运行时无需重复执行。

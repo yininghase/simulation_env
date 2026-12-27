@@ -65,6 +65,7 @@ def frame(
 ):
     rng = np.random.default_rng([seed, list(SCENES).index(name), idx])
     spec = SCENES[name]
+    retry_stride = spec.get("coverage_retry_stride", 0) if idx % 3 else 0
     variant = 0 if studio else idx % 2
     count = 1 if studio else idx % 3 + 1
     if all_models:
@@ -100,7 +101,7 @@ def frame(
             )
             head, view = head_pose(
                 models[0],
-                idx,
+                idx + (3 if retry_stride and attempt % 2 else 0),
                 np.random.default_rng(
                     [seed, list(SCENES).index(name), idx, attempt, 17]
                 ),
@@ -134,12 +135,19 @@ def frame(
                 lift = sample_lift(m, lift_rng) if all_models else 0.0
                 robots.append(Asset(m, q | neck, lift_m=lift))
             try:
+                points = spec["floor_xy_m"]
+                anchor_idx = idx + retry_stride * attempt
+                if count == 3 and spec.get("four_robot_groups"):
+                    groups = spec["four_robot_groups"]
+                    group = groups[(idx // 3 + attempt + (seed % 10) * 7) % len(groups)]
+                    points = np.asarray(points)[group]
+                    anchor_idx = -(attempt // 2)
                 poses = sample_layout(
                     probe,
-                    spec["floor_xy_m"],
+                    points,
                     robots,
                     rng,
-                    idx,
+                    anchor_idx,
                     attempt,
                     view["yaw_deg"],
                 )
@@ -154,6 +162,14 @@ def frame(
         mount = robots[0].head_delta @ mount
         camera = poses[0] @ mount
         origin = camera[:3, 3].astype("f")
+        if "max_missing_fraction" in spec:
+            # Reject poses looking out through missing scan geometry. Trace the
+            # empty room so other robots cannot hide a hole during validation.
+            sample = dirs[::79] @ camera[:3, :3].astype("f").T
+            hits = probe.trace(np.broadcast_to(origin, sample.shape), sample)
+            if np.mean(hits["geomID"] < 0) > spec["max_missing_fraction"]:
+                print(name, idx, "retry scan coverage", attempt, flush=True)
+                continue
         world = World()
         world.add(room, scene_pose, 0)
         for label, (robot, pose) in enumerate(zip(robots, poses), 1):
@@ -223,10 +239,10 @@ def frame(
 
 
 @lru_cache(maxsize=1)
-def scene_data(name):
+def scene_data(name, *, geometry_only=False):
     spec = SCENES[name]
     scene_pose = transform(spec["scene_xyz_m"], spec["scene_yaw_deg"])
-    room = Asset(name)
+    room = Asset(name, decode=(lambda data: None) if geometry_only else None)
     probe = World()
     probe.add(room, scene_pose, 0)
     probe.floor = json.loads((ROOMS / name / "floor.json").read_text())

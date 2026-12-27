@@ -14,7 +14,12 @@ ASSETS = (
     .expanduser()
     .resolve()
 )
-ROOMS = ASSETS / "environments" / "internal_env"
+INTERNAL = ASSETS / "environments" / "internal_env"
+ROOMS = Path(os.environ.get("SIM_ROOMS", INTERNAL)).expanduser().resolve()
+REPLICA_BATCH = os.environ.get("SIM_REPLICA_BATCH") == "1"
+if REPLICA_BATCH and ROOMS != ASSETS / "environments/replica_glb":
+    raise ValueError("Replica production requires the published replica_glb library")
+PILOT = Path(__file__).resolve().parents[1] / "tmp/replica_pilot"
 ROBOTS = ASSETS / "robots"
 CALIBRATION = ROBOTS / "MZ2501_V1.2" / "ego_calibration"
 DEMO = ROBOTS / "MZ2501_V2.0" / "demo-v5-arms.json"

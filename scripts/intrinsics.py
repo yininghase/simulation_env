@@ -3,10 +3,21 @@
 import json
 import math
 from pathlib import Path
-from simulation.paths import CALIBRATION, room_index
+from simulation.paths import (
+    CALIBRATION,
+    room_index,
+    ROOMS,
+    INTERNAL,
+    PILOT,
+    REPLICA_BATCH,
+)
 
 DATA = Path("/mnt/data/yuheng/sample_dataset")
-DEST = DATA / "synthetic_data/robot"
+DEST = (
+    DATA / "synthetic_data/robot"
+    if ROOMS == INTERNAL or REPLICA_BATCH
+    else PILOT / "robot"
+)
 REF = DATA / "gt_data/hotel_730/2082852839355863042/calibration/intrinsic.json"
 TOPIC = "/head/camera4/encoded"
 
